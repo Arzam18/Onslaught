@@ -30,7 +30,7 @@ jobs:
       NDK_REVISION: "27.2.12479018"
       NDK_SHA1: "090e8083a715fdb1a3e402d0763c388abb03fb4e"
       ENGINE_VERSION: "2.1"
-      NNUE_FILE: "nn-434b2a78950525ce-v2.nnue"
+      NNUE_FILE: "nn-098333e7e139bb5c-v3.nnue"
 
     steps:
       - name: Checkout source
@@ -48,12 +48,14 @@ jobs:
             exit 1
           }
 
-          date -u -d \
-            "${UCI_DATE:0:4}-${UCI_DATE:4:2}-${UCI_DATE:6:2}" \
-            '+%Y%m%d' >/dev/null
+          PARSED_DATE="$(date -u -d "${UCI_DATE:0:4}-${UCI_DATE:4:2}-${UCI_DATE:6:2}" '+%Y%m%d')"
+          [[ "$PARSED_DATE" == "$UCI_DATE" ]] || {
+            echo "ERROR: uci_date is not a valid calendar date."
+            exit 1
+          }
 
           grep -Fq 'constexpr std::string_view version = "2.1";' src/uci/uci.h
-          grep -Fq 'EVALFILE=nn-434b2a78950525ce-v2.nnue' Makefile
+          grep -Fq 'EVALFILE=nn-098333e7e139bb5c-v3.nnue' Makefile
 
           {
             echo "### Onslaught Android build"
@@ -124,17 +126,24 @@ jobs:
 
           test -n "$NETWORK_URL"
 
-          curl -fL --retry 3 --retry-delay 2 \
-            "$NETWORK_URL" \
-            -o "$NNUE_FILE"
+          # Prefer the exact network shipped with this source revision.
+          # Download only when the repository does not contain it.
+          if [[ -s "$NNUE_FILE" ]]; then
+            echo "Using source-matched NNUE already present in the repository."
+          else
+            echo "Source network not present; downloading the manually supplied URL."
+            curl -fL --retry 3 --retry-delay 2 \
+              "$NETWORK_URL" \
+              -o "$NNUE_FILE"
+          fi
 
           test -s "$NNUE_FILE"
 
           NNUE_BYTES="$(stat -c '%s' "$NNUE_FILE")"
 
-          if [[ "$NNUE_BYTES" != "6326288" && "$NNUE_BYTES" != "6326336" ]]; then
+          if [[ "$NNUE_BYTES" != "7899200" ]]; then
             echo "ERROR: Unexpected NNUE size: ${NNUE_BYTES} bytes."
-            echo "Expected 6326288 or 6326336 bytes."
+            echo "Expected 7899200 bytes for the v3 network."
             exit 1
           fi
 
